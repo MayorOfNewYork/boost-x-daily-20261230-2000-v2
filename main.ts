@@ -2,25 +2,37 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 // Boost X Dec 30 v2 entry verifier.
-// Reads the four quote-post URLs recorded for this edition, checks that
-// each one is a well-formed Crawvo status link, and emits a small report
-// that the kit can inspect.
+// Reads the four quote-post URLs recorded for this edition from
+// POSTS.json — an object of the form { "posts": [ ...urls ] }, not a
+// bare array — checks that each one is a well-formed Crawvo status
+// link, and emits a small report that the kit can inspect.
 
 const BOT_DIR = process.env.BOT_DIR ?? "/bot";
 const OUTPUT_DIR = process.env.OUTPUT_DIR ?? "/output";
 
 const STATUS_PATTERN = /^https:\/\/x\.com\/Crawvo\/status\/(\d+)$/;
 
-function loadPosts(botDir: string): unknown {
-  const file = join(botDir, "POSTS.json");
-  const raw = readFileSync(file, "utf8");
-  return JSON.parse(raw) as unknown;
+interface PostsFile {
+  posts: string[];
 }
 
-function extractIds(posts: unknown): string[] {
-  if (!Array.isArray(posts)) {
-    throw new Error("POSTS.json must contain an array of post URLs");
+function loadPosts(botDir: string): PostsFile {
+  const file = join(botDir, "POSTS.json");
+  const raw = readFileSync(file, "utf8");
+  const parsed = JSON.parse(raw) as unknown;
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(
+      'POSTS.json must be an object of the form { "posts": [...] }',
+    );
   }
+  const posts = (parsed as { posts?: unknown }).posts;
+  if (!Array.isArray(posts)) {
+    throw new Error('POSTS.json "posts" must be an array of post URLs');
+  }
+  return { posts: posts as string[] };
+}
+
+function extractIds(posts: string[]): string[] {
   if (posts.length !== 4) {
     throw new Error(`expected exactly 4 post URLs, found ${posts.length}`);
   }
@@ -48,7 +60,7 @@ function extractIds(posts: unknown): string[] {
 }
 
 function main(): void {
-  const posts = loadPosts(BOT_DIR);
+  const { posts } = loadPosts(BOT_DIR);
   const ids = extractIds(posts);
 
   const report = {
